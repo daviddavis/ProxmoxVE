@@ -13,11 +13,6 @@ setting_up_container
 network_check
 update_os
 
-if [[ -z "${var_hermes_dashboard:-}" ]]; then
-  read -r -p "${TAB3}Run the Hermes Web Dashboard on 127.0.0.1:9119? (n: use the gateway's Webapp or Hermes Desktop instead) <Y/n> " var_hermes_dashboard || true
-fi
-var_hermes_dashboard="${var_hermes_dashboard:-yes}"
-
 msg_info "Installing Dependencies"
 $STD apt install -y \
   git \
@@ -68,6 +63,7 @@ chown hermes:hermes /home/hermes/.hermes/.env
 chmod 600 /home/hermes/.hermes/.env
 msg_ok "Configured API Server"
 
+var_hermes_dashboard="${var_hermes_dashboard:-yes}"
 if [[ ! "${var_hermes_dashboard,,}" =~ ^(n|no|false)$ ]]; then
   msg_info "Creating Dashboard Service"
   mkdir -p /home/hermes/.config/systemd/user

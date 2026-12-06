@@ -15,7 +15,6 @@ var_os="${var_os:-debian}"
 var_version="${var_version:-13}"
 var_arm64="${var_arm64:-yes}"
 var_unprivileged="${var_unprivileged:-1}"
-# Only exported variables reach the install through lxc-attach.
 export var_hermes_dashboard="${var_hermes_dashboard:-}"
 
 header_info "$APP"
@@ -35,9 +34,6 @@ function update_script() {
 
   confirm_external_installer "https://hermes-agent.nousresearch.com/" "hermes update (https://hermes-agent.nousresearch.com/)"
 
-  # Keep the dashboard only where it is enabled, so an update doesn't bring back one that was
-  # left out at install (var_hermes_dashboard=no), turned off by hand, or replaced by the
-  # gateway's Webapp with `hermes gateway migrate --backends --apply`.
   dashboard_enabled=no
   if [[ -f /etc/systemd/system/hermes-dashboard.service ]]; then
     msg_info "Moving Hermes to its own user"
@@ -99,7 +95,6 @@ EOF
   '
   msg_ok "Updated Hermes Agent"
 
-  # hermes update restarts the gateway and a running dashboard itself; this starts a stopped one.
   if [[ "$dashboard_enabled" == yes ]]; then
     msg_info "Starting Services"
     $STD runuser -l hermes -c 'systemctl --user start hermes-dashboard'
