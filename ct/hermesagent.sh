@@ -15,6 +15,8 @@ var_os="${var_os:-debian}"
 var_version="${var_version:-13}"
 var_arm64="${var_arm64:-yes}"
 var_unprivileged="${var_unprivileged:-1}"
+# Only exported variables reach the install through lxc-attach.
+export var_hermes_dashboard="${var_hermes_dashboard:-}"
 
 header_info "$APP"
 variables
@@ -33,8 +35,13 @@ function update_script() {
 
   confirm_external_installer "https://hermes-agent.nousresearch.com/" "hermes update (https://hermes-agent.nousresearch.com/)"
 
+  # Keep the dashboard only where it is enabled, so an update doesn't bring back one that was
+  # left out at install (var_hermes_dashboard=no), turned off by hand, or replaced by the
+  # gateway's Webapp with `hermes gateway migrate --backends --apply`.
+  dashboard_enabled=no
   if [[ -f /etc/systemd/system/hermes-dashboard.service ]]; then
     msg_info "Moving Hermes to its own user"
+    if systemctl is-enabled --quiet hermes-dashboard; then dashboard_enabled=yes; fi
     systemctl disable -q --now hermes-dashboard
     rm -f /etc/systemd/system/hermes-dashboard.service
     systemctl daemon-reload
@@ -69,6 +76,8 @@ RestartSec=5
 WantedBy=default.target
 EOF
     msg_ok "Moved Hermes to its own user"
+  elif runuser -l hermes -c 'systemctl --user is-enabled --quiet hermes-dashboard' >/dev/null 2>&1; then
+    dashboard_enabled=yes
   fi
 
   # A writer racing chown makes files vanish between readdir and chown; one retry covers it.
@@ -76,7 +85,10 @@ EOF
     sleep 1
     chown -R hermes:hermes /home/hermes || msg_warn "Could not take ownership of everything under /home/hermes"
   fi
-  $STD runuser -l hermes -c 'systemctl --user daemon-reload && systemctl --user enable hermes-dashboard'
+  $STD runuser -l hermes -c 'systemctl --user daemon-reload'
+  if [[ "$dashboard_enabled" == yes ]]; then
+    $STD runuser -l hermes -c 'systemctl --user enable hermes-dashboard'
+  fi
 
   NODE_VERSION="22" setup_nodejs
 
@@ -87,9 +99,12 @@ EOF
   '
   msg_ok "Updated Hermes Agent"
 
-  msg_info "Starting Services"
-  $STD runuser -l hermes -c 'systemctl --user start hermes-dashboard'
-  msg_ok "Started Services"
+  # hermes update restarts the gateway and a running dashboard itself; this starts a stopped one.
+  if [[ "$dashboard_enabled" == yes ]]; then
+    msg_info "Starting Services"
+    $STD runuser -l hermes -c 'systemctl --user start hermes-dashboard'
+    msg_ok "Started Services"
+  fi
   msg_ok "Updated successfully!"
   exit
 }
